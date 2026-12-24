@@ -16,7 +16,7 @@
 - Records each run's retrieval route, sources, latency, and reported model token counts.
 - Compares a one-pass retrieval baseline with the agent on an imported CSV question set (up to 30 questions).
 - Provides API endpoints for paper uploads, semantic and lexical search, grounded research questions, paper removal, recent runs, and batch evaluation.
-- Includes an interactive 3D paper model and a short algorithm decision story comparing dense search, hybrid RRF, and cross-encoder reranking against the supplied benchmark.
+- Includes an integrated 3D project story, from the research-assistant backend to the PaperTrail desk, plus the benchmark-backed retrieval decision comparing dense search, hybrid RRF, and cross-encoder reranking.
 
 PaperTrail is a locally served research workspace backed by FastAPI. The frontend is served by the same app and calls the existing local API. The Colab notebook informed the model and retrieval choices; the service runs locally and does not need Colab.
 

@@ -14,38 +14,38 @@ function makeResearchTexture(page = 0) {
   const rule = '#a9bad9';
   ctx.fillStyle = muted;
   ctx.font = '600 21px monospace';
-  ctx.fillText('PAPERTRAIL  /  RESEARCH SYSTEMS', 80, 84);
-  ctx.fillText(page ? 'METHOD NOTE  /  02' : 'RESEARCH BRIEF  /  01', 80, 118);
+  ctx.fillText('PAPERTRAIL  /  PROJECT STORY', 80, 84);
+  ctx.fillText(page ? 'DECISION NOTE  /  RETRIEVAL' : 'FROM BACKEND  /  TO RESEARCH DESK', 80, 118);
   ctx.fillRect(80, 145, 740, 3);
   ctx.fillStyle = ink;
-  ctx.font = '600 56px Georgia';
-  ctx.fillText(page ? 'How PaperTrail works' : 'Evidence-first research', 80, 225);
+  ctx.font = '600 54px Georgia';
+  ctx.fillText(page ? 'Why hybrid RRF' : 'A research desk', 80, 225);
   ctx.fillStyle = muted;
-  ctx.font = '20px monospace';
-  ctx.fillText('QUESTION  →  PASSAGE  →  CITED ANSWER', 82, 270);
+  ctx.font = '19px monospace';
+  ctx.fillText(page ? 'SUPPLIED BENCHMARK  ·  30 QUESTIONS' : 'OTML-HACKATHON  →  OTMLHACK', 82, 270);
   ctx.fillRect(82, 298, 736, 2);
 
   const sections = page ? [
-    ['01  ROUTE THE QUESTION', 'Gemini selects corpus search, a named section, or arXiv.'],
-    ['02  RETRIEVE BOTH WAYS', 'MPNet vectors find meaning; SQLite FTS5 finds exact terms.'],
-    ['03  FUSE THE RESULTS', 'Reciprocal rank fusion combines dense and keyword matches.'],
-    ['04  SYNTHESIZE WITH LYZR', 'Answers use only retrieved passages and numbered citations.'],
-    ['05  KEEP THE SOURCE', 'Each claim points to its paper, section, page, and chunk.'],
+    ['01  TEST SET', 'Recorded results from the supplied 30-question retrieval ablation.'],
+    ['02  DENSE ONLY', 'Recall@6 0.909  ·  term coverage 0.821  ·  36.1 ms'],
+    ['03  HYBRID RRF', 'Recall@6 0.886  ·  term coverage 0.853  ·  27.4 ms'],
+    ['04  RRF + RERANKER', 'Recall@6 0.818  ·  term coverage 0.840  ·  1,727.0 ms'],
+    ['05  OUR CHOICE', 'RRF kept near-best recall, led term coverage, and was fastest.'],
   ] : [
-    ['ABSTRACT', 'PaperTrail searches research files and returns answers tied to source passages.'],
-    ['01  HYBRID RETRIEVAL', 'Semantic vector search + exact keyword search, fused with RRF.'],
-    ['02  AGENT ROUTING', 'Gemini chooses a local search, paper section, or recent arXiv work.'],
-    ['03  EVIDENCE COVERAGE', 'Comparisons check each paper and show missing support clearly.'],
-    ['04  SOURCE TRACE', 'Open the cited paper, section, page, slide, or source file.'],
+    ['01  STARTING POINT', 'OTML-HACKATHON and the supplied research-paper-assistant backend.'],
+    ['02  THE QUESTION', 'How can readers compare papers and check the evidence?'],
+    ['03  THE SHIFT', 'From a backend prototype to a local research desk.'],
+    ['04  THE WORKFLOW', 'Ask  ·  retrieve passages  ·  compare  ·  inspect citations.'],
+    ['05  THE DESTINATION', 'The PaperTrail interface and rubric now live in otmlhack.'],
   ];
-  const starts = page ? [365, 525, 685, 845, 1005] : [365, 525, 685, 845, 1005];
+  const starts = [365, 520, 675, 830, 985];
   sections.forEach(([heading, copy], index) => {
     const y = starts[index];
     ctx.fillStyle = ink;
     ctx.font = '700 21px monospace';
     ctx.fillText(heading, 82, y);
     ctx.fillStyle = muted;
-    ctx.font = '19px monospace';
+    ctx.font = '18px monospace';
     const words = copy.split(' ');
     let line = '';
     let lineY = y + 38;
@@ -59,11 +59,11 @@ function makeResearchTexture(page = 0) {
     }
     if (line) ctx.fillText(line, 84, lineY);
     ctx.fillStyle = rule;
-    ctx.fillRect(82, y + 70, 736, 2);
+    ctx.fillRect(82, y + 95, 736, 2);
   });
   ctx.fillStyle = muted;
   ctx.font = '600 17px monospace';
-  ctx.fillText(page ? 'PDF · DOCX · PPTX · TXT · MD · CSV' : 'LOCAL INDEX  ·  HYBRID RAG  ·  EVIDENCE CHECKS', 82, 1155);
+  ctx.fillText(page ? 'SOURCE  ·  evaluation/results/latest_eval.json' : 'PROJECT FLOW  ·  RESEARCH ASSISTANT → PAPERTRAIL', 82, 1155);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
