@@ -1,3 +1,5 @@
+import { mountPaperScene } from './scene.js';
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const state = { papers: [], busy: false };
 
@@ -223,3 +225,4 @@ $('#paper-list').addEventListener('click', async event => {
 checkHealth();
 loadLibrary();
 loadRuns();
+mountPaperScene($('#paper-scene'));
