@@ -15,10 +15,9 @@
 - Retains each passage's paper ID, chunk ID, section, page or slide, and local source URL; PDF citations open at the cited page and other source files can be downloaded from their citations.
 - Records each run's retrieval route, sources, latency, and reported model token counts.
 - Compares a one-pass retrieval baseline with the agent on an imported CSV question set (up to 30 questions).
-- Includes an original interactive Three.js research-paper stack and citation graph.
-- Includes a searchable paper library with local reading status, selected-paper comparison prompts, and a browser-local research notebook. Saved answers retain their source passages and can be annotated and exported as Markdown.
+- Provides API endpoints for paper uploads, semantic and lexical search, grounded research questions, paper removal, recent runs, and batch evaluation.
 
-The browser app and backend are separate pieces of a regular web project. The Colab notebook informed the model and retrieval choices; PaperTrail runs locally and does not need Colab.
+PaperTrail is a locally served research workspace backed by FastAPI. The frontend is served by the same app and calls the existing local API. The Colab notebook informed the model and retrieval choices; the service runs locally and does not need Colab.
 
 ## Run locally
 
@@ -33,7 +32,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Add your Gemini key to `backend/.env` as `GOOGLE_API_KEY=...`. Keep that file private; it is ignored by Git and should only be readable by your user (`chmod 600 backend/.env`). The key is read by the backend and is never sent to browser code or returned by the API. Without a key, local document indexing and retrieval remain available, while Gemini routing and synthesis are disabled.
+Add your Gemini key to `backend/.env` as `GOOGLE_API_KEY=...`. Keep that file private; it is ignored by Git and should only be readable by your user (`chmod 600 backend/.env`). The key is read by the backend and is never returned by the API. Without a key, local document indexing and retrieval remain available, while Gemini routing and synthesis are disabled.
 
 Start the app from the `backend` directory with the virtual environment active:
 
@@ -41,11 +40,11 @@ Start the app from the `backend` directory with the virtual environment active:
 uvicorn papertrail.main:app --reload
 ```
 
-Then open <http://127.0.0.1:8000>. The first document indexing request downloads the Hugging Face embedding model. Scanned PDFs need OCR before upload. Data is stored under `papertrail/data/` by default.
+Open <http://127.0.0.1:8000> for the research desk or <http://127.0.0.1:8000/docs> for the interactive API reference. The first startup downloads the Hugging Face embedding model. Scanned PDFs need OCR before upload. Data is stored under `papertrail/data/` by default.
 
 ## Evaluation CSV
 
-Import a CSV with a `question` column. Optional columns are `category` and `expected_answer`. The app can generate a 30-question starter set (10 facts, 10 comparisons, 10 new-literature questions) using the titles in the current corpus. Fill `expected_answer` values before running when you want to hand-score answers. The evaluation view accepts 0–10 ratings for the six weighted criteria shown in the rubric, reports the weighted average after all criteria are rated, and exports the ratings with the run data. Ratings remain human-entered; PaperTrail does not claim automatic correctness scoring.
+Enter up to 30 questions, one per line, in the Evaluation Lab. The frontend submits them to `POST /api/evaluate`; compare baseline and agent answers and inspect their weighted comparison output. The current interface does not claim automatic correctness scoring.
 
 See [the retrieval algorithm selection](evaluations/retrieval-algorithm-selection.md) for the measured RRF vs. reranking comparison and evaluation limits.
 
@@ -72,9 +71,9 @@ backend/
   papertrail/       FastAPI API, agent graph, document index, local Qdrant store
   requirements.txt
   .env.example
-frontend/
-  index.html        Responsive app shell
-  assets/           Styles, interactions, and Three.js scene
+  tests/            Retrieval and winner-rubric checks
+frontend/           Responsive research desk and API controls
+sample-documents/   Synthetic upload fixtures
 data/               Local-only corpus and Qdrant database
 ```
 
@@ -82,12 +81,11 @@ data/               Local-only corpus and Qdrant database
 
 - PDF extraction uses selectable text; it does not run OCR. DOCX tables and paragraphs, PPTX slide text, and plain text/Markdown/CSV files are indexed locally.
 - Uploaded original PDFs and the extracted index are stored locally under `data/`; they are not included in Git.
-- Keep provider keys in `backend/.env` or environment variables. Never commit `.env` files or place keys in frontend code. The health endpoint reports only whether each provider is configured.
-- Reading status and saved notebook entries are kept in the current browser's local storage. Export the notebook to Markdown for a portable backup; clearing browser storage removes these local-only items.
+- Keep provider keys in `backend/.env` or environment variables. Never commit `.env` files. The health endpoint reports only whether each provider is configured.
 - On macOS/Linux, PaperTrail restricts local data directories to owner access and source files to owner read/write access. If a key was ever committed or shared, revoke it with its provider and create a replacement.
 - arXiv search requires network access from the backend.
 - Evaluation runs call both answer paths for each question and can take time, especially during the initial embedding-model download.
-- Opik is included in the dependency set to match the notebook's tooling; the current UI trace and run history are stored in Qdrant.
+- Opik is included in the dependency set to match the notebook's tooling; agent traces and run history are stored in Qdrant.
 
 ## Storage migration
 
@@ -95,7 +93,7 @@ All active paper metadata, chunks, full-text retrieval payloads, embeddings, and
 
 ## Data needed
 
-No external dataset is required to use PaperTrail. Your research documents are the RAG corpus. For the evaluation lab, a useful benchmark is 30 questions (facts, comparisons, and new literature) with manually checked expected answers. The app can draft the question template from your indexed titles.
+No external dataset is required to use PaperTrail. Your research documents are the RAG corpus. For evaluation, send up to 30 fact, comparison, or new-literature questions to `POST /api/evaluate` with manually checked expected answers.
 
 ## Lyzr Studio
 
@@ -114,17 +112,18 @@ The project includes a safe, fictional test corpus in `sample-documents/test-dat
 | `invalid/broken-research-paper.pdf` | PDF | Invalid PDF structure; should return HTTP 422 |
 | `invalid/unsupported-format.bin` | BIN | Unsupported extension; should return HTTP 415 |
 
-These documents are synthetic and are not scientific evidence. Upload the three valid fixtures through **Paper library**, then ask one question per subject and check every returned citation against its expected value. The questions should stay within the relevant topic; asking for a value from a different subject should produce a clear evidence gap. Upload each invalid fixture through the same interface and confirm the stated error. The API also rejects uploads over 35 MB with HTTP 413.
+These documents are synthetic and are not scientific evidence. Upload the three valid fixtures to `POST /api/papers`, then ask one question per subject at `POST /api/ask` and check every returned citation against its expected value. The questions should stay within the relevant topic; asking for a value from a different subject should produce a clear evidence gap. The invalid fixtures should return HTTP 422 or HTTP 415 as listed. The API also rejects uploads over 35 MB with HTTP 413.
 
-## Privacy, contact, and error routes
+## API routes
 
-- `/privacy` explains local storage, provider passage sharing, browser-local notebook state, and the current no-login access model.
-- `/contact` links to the project’s GitHub Issues page.
-- Browser requests receive designed pages for 404, 502, 503, 504, and 505 statuses. API paths keep JSON errors so the frontend can display them.
+- `GET /` serves the research desk.
+- `GET /api/health` reports backend dependency and provider status.
+- `POST /api/papers` indexes an uploaded source document; `GET /api/papers` lists the library and `DELETE /api/papers/{id}` removes a paper.
+- `POST /api/ask` runs the evidence-grounded research agent.
+- `POST /api/evaluate` compares baseline and agent answers over a question set; `GET /api/runs` returns recent run history.
+- `GET /docs` provides FastAPI's interactive API reference.
 - Responses include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and a restrictive `Permissions-Policy`.
 
-## Capacity and responsive checks
+## Capacity
 
-PaperTrail currently has no accounts, session authentication, or per-user corpus separation. It is a single-host local development app, so there is no meaningful “number of people logged in” capacity figure yet. A concurrency check of health/static requests measures only lightweight HTTP serving; it does not predict concurrent Gemini/Lyzr request capacity, which depends on provider quotas, network latency, CPU, memory, and deployment workers. Do not expose this local server to the public internet as a multi-user service without authentication, request limits, and isolated data access.
-
-The layout includes phone (≤760 px), narrow-phone (≤400 px), and tablet/desktop breakpoints. The responsive review was run at 390 px phone, 768 px tablet, 1366 px laptop, and 1920 px desktop widths. See [VERIFICATION.md](VERIFICATION.md) for measured results and pipeline checks.
+PaperTrail currently has no accounts, session authentication, or per-user corpus separation. It is a single-host local development API, so there is no meaningful “number of people logged in” capacity figure yet. A concurrency check of `/api/health` measures only lightweight HTTP serving; it does not predict concurrent Gemini/Lyzr request capacity, which depends on provider quotas, network latency, CPU, memory, and deployment workers. Do not expose this local server to the public internet as a multi-user service without authentication, request limits, and isolated data access. See [VERIFICATION.md](VERIFICATION.md) for backend verification notes.
