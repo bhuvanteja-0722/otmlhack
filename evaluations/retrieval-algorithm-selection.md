@@ -40,3 +40,5 @@ For two-paper comparisons, the synthesis model scores each paper against the sam
 PaperTrail computes each weighted total from validated scores. A citation only counts when its source belongs to that paper. It selects a winner only when each paper has at least 75% of rubric weight supported and the leading score is at least 0.5 points higher. Otherwise it reports insufficient evidence or no clear winner.
 
 The answer-quality rubric in the supplied screenshots is separate from the paper-selection rubric. Its weights are 25/20/15/15/15/10. The supplied example scores 9, 8.5, 9, 8, 7.5, and 6 produce `(9×0.25)+(8.5×0.20)+(9×0.15)+(8×0.15)+(7.5×0.15)+(6×0.10)=8.225`, displayed as **8.2/10**.
+
+The Evaluation Lab now accepts those six 0–10 ratings per agent answer, displays a weighted score when all six are entered, reports the mean over fully rated questions, and includes the ratings and rubric weights in the JSON export.

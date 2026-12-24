@@ -1,4 +1,5 @@
 import { mountPaperScene } from './scene.js';
+import { EVALUATION_RUBRIC, weightedRubricScore } from './rubric.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -276,9 +277,20 @@ function parseCSV(text) {
   return rows.map(values => ({ question: (values[questionIndex] || '').trim(), category: (values[headers.indexOf('category')] || '').trim(), expected_answer: (values[headers.indexOf('expected_answer')] || '').trim() })).filter(item => item.question).slice(0, 30);
 }
 
+function updateRubricSummary() {
+  const output = $('#rubric-overall');
+  if (!output) return;
+  const rated = state.scores.map(weightedRubricScore);
+  const complete = rated.filter(item => item.rated === EVALUATION_RUBRIC.length);
+  const mean = complete.length ? complete.reduce((sum, item) => sum + item.score, 0) / complete.length : null;
+  output.textContent = mean == null
+    ? `Weighted overall pending · ${complete.length}/${rated.length} questions fully scored`
+    : `Weighted overall ${mean.toFixed(1)}/10 · ${complete.length}/${rated.length} questions fully scored`;
+}
+
 function renderEvaluation(result) {
   state.benchmark = result;
-  state.scores = result.results.map(() => ({ baseline: false, agent: false }));
+  state.scores = result.results.map(() => Object.fromEntries(EVALUATION_RUBRIC.map(item => [item.key, null])));
   const target = $('#eval-results');
   const summary = result.summary || {};
   const avg = value => `${(Number(value || 0) / 1000).toFixed(1)}s`;
@@ -286,9 +298,11 @@ function renderEvaluation(result) {
   const rows = result.results.map((row, i) => {
     const route = (row.agent_route || []).join(' → ') || 'No retrieval route';
     const expected = row.expected_answer ? `<details class="expected-answer"><summary>Expected answer</summary><p>${escapeHTML(row.expected_answer)}</p></details>` : '<span class="missing-expected">No reference answer supplied</span>';
-    return `<tr><td><b>${escapeHTML(row.category || `Q${i + 1}`)}</b><br>${escapeHTML(row.question)}${expected}</td><td><p class="eval-answer">${escapeHTML((row.baseline?.answer || '').slice(0, 360))}</p><span class="eval-row-meta">Local search · ${(row.baseline?.sources || []).length} sources</span></td><td><p class="eval-answer">${escapeHTML((row.agent?.answer || '').slice(0, 360))}</p><span class="eval-row-meta">${escapeHTML(route)} · ${(row.agent?.sources || []).length} sources</span></td><td><button class="eval-mark" data-score-row="${i}" data-target="baseline" aria-pressed="false">Baseline ✓</button><button class="eval-mark" data-score-row="${i}" data-target="agent" aria-pressed="false">Agent ✓</button></td></tr>`;
+    const ratings = EVALUATION_RUBRIC.map(item => `<label class="rubric-input"><span>${escapeHTML(item.label)} <small>${item.weight}%</small></span><input type="number" min="0" max="10" step="0.5" inputmode="decimal" data-rubric-row="${i}" data-rubric-key="${item.key}" aria-label="${escapeHTML(item.label)} score for question ${i + 1}"></label>`).join('');
+    return `<tr><td><b>${escapeHTML(row.category || `Q${i + 1}`)}</b><br>${escapeHTML(row.question)}${expected}</td><td><p class="eval-answer">${escapeHTML((row.baseline?.answer || '').slice(0, 360))}</p><span class="eval-row-meta">Local search · ${(row.baseline?.sources || []).length} sources</span></td><td><p class="eval-answer">${escapeHTML((row.agent?.answer || '').slice(0, 360))}</p><span class="eval-row-meta">${escapeHTML(route)} · ${(row.agent?.sources || []).length} sources</span></td><td><div class="rubric-inputs">${ratings}</div><output class="rubric-score" data-rubric-result="${i}">0 / 6 rated</output></td></tr>`;
   }).join('');
-  target.innerHTML = `<div class="eval-summary"><div class="eval-metric"><span>Questions</span><b>${Number(result.count)}</b></div><div class="eval-metric"><span>Baseline latency</span><b>${avg(summary.baseline_mean_latency_ms)}</b></div><div class="eval-metric"><span>Agent latency</span><b>${avg(summary.agent_mean_latency_ms)}</b></div><div class="eval-metric"><span>Agent mean calls</span><b>${Number(summary.agent_mean_tool_calls || 0).toFixed(1)}</b></div></div><div class="eval-summary"><div class="eval-metric"><span>Baseline prompt tokens</span><b>${Number(summary.baseline_prompt_tokens || 0).toLocaleString()}</b></div><div class="eval-metric"><span>Agent prompt tokens</span><b>${Number(summary.agent_prompt_tokens || 0).toLocaleString()}</b></div><div class="eval-metric"><span>Baseline output tokens</span><b>${Number(summary.baseline_output_tokens || 0).toLocaleString()}</b></div><div class="eval-metric"><span>Agent output tokens</span><b>${Number(summary.agent_output_tokens || 0).toLocaleString()}</b></div></div><div class="eval-route-summary"><b>Agent route choices</b>${routes || '<span>No route data recorded</span>'}</div><div class="eval-table-wrap"><table class="eval-table"><thead><tr><th>Question / reference</th><th>Plain retrieval</th><th>Agent · route and evidence</th><th>Hand score</th></tr></thead><tbody>${rows}</tbody></table></div><button class="button button-outline" id="export-evaluation" style="margin-top:10px">Export run and scores</button>`;
+  target.innerHTML = `<div class="eval-summary"><div class="eval-metric"><span>Questions</span><b>${Number(result.count)}</b></div><div class="eval-metric"><span>Baseline latency</span><b>${avg(summary.baseline_mean_latency_ms)}</b></div><div class="eval-metric"><span>Agent latency</span><b>${avg(summary.agent_mean_latency_ms)}</b></div><div class="eval-metric"><span>Agent mean calls</span><b>${Number(summary.agent_mean_tool_calls || 0).toFixed(1)}</b></div></div><div class="eval-summary"><div class="eval-metric"><span>Baseline prompt tokens</span><b>${Number(summary.baseline_prompt_tokens || 0).toLocaleString()}</b></div><div class="eval-metric"><span>Agent prompt tokens</span><b>${Number(summary.agent_prompt_tokens || 0).toLocaleString()}</b></div><div class="eval-metric"><span>Baseline output tokens</span><b>${Number(summary.baseline_output_tokens || 0).toLocaleString()}</b></div><div class="eval-metric"><span>Agent output tokens</span><b>${Number(summary.agent_output_tokens || 0).toLocaleString()}</b></div></div><div class="eval-route-summary"><b>Agent route choices</b>${routes || '<span>No route data recorded</span>'}</div><p class="rubric-help">Score the agent from 0 to 10 in each criterion. Weighted overall appears after all six scores are entered. Weights: 25% · 20% · 15% · 15% · 15% · 10%.</p><div class="rubric-overall" id="rubric-overall" aria-live="polite"></div><div class="eval-table-wrap"><table class="eval-table"><thead><tr><th>Question / reference</th><th>Plain retrieval</th><th>Agent · route and evidence</th><th>Weighted rubric</th></tr></thead><tbody>${rows}</tbody></table></div><button class="button button-outline" id="export-evaluation" style="margin-top:10px">Export run and scores</button>`;
+  updateRubricSummary();
 }
 
 async function runEvaluation() {
@@ -402,17 +416,31 @@ function setupInteractions() {
     event.target.value = '';
   });
   $('#run-evaluation').addEventListener('click', runEvaluation);
+  $('#eval-results').addEventListener('input', event => {
+    const input = event.target.closest('[data-rubric-row]');
+    if (!input) return;
+    const row = Number(input.dataset.rubricRow);
+    const key = input.dataset.rubricKey;
+    if (!state.scores[row] || !EVALUATION_RUBRIC.some(item => item.key === key)) return;
+    const value = input.value.trim() === '' ? null : Number(input.value);
+    state.scores[row][key] = Number.isFinite(value) && value >= 0 && value <= 10 ? value : null;
+    const result = weightedRubricScore(state.scores[row]);
+    const rowOutput = $(`[data-rubric-result="${row}"]`);
+    if (rowOutput) rowOutput.textContent = result.rated === EVALUATION_RUBRIC.length
+      ? `Weighted overall ${result.score.toFixed(1)} / 10`
+      : `${result.rated} / 6 rated · ${result.weight}% weight entered`;
+    updateRubricSummary();
+  });
   $('#eval-results').addEventListener('click', event => {
-    const score = event.target.closest('[data-score-row]');
-    if (score) {
-      const row = Number(score.dataset.scoreRow);
-      const target = score.dataset.target;
-      const pressed = score.getAttribute('aria-pressed') === 'true';
-      state.scores[row][target] = !pressed;
-      score.setAttribute('aria-pressed', String(!pressed));
-    }
     if (event.target.id === 'export-evaluation' && state.benchmark) {
-      const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), ...state.benchmark, manual_scores: state.scores }, null, 2)], { type: 'application/json' });
+      const rated = state.scores.map(weightedRubricScore);
+      const complete = rated.filter(item => item.rated === EVALUATION_RUBRIC.length);
+      const summary = {
+        weights: Object.fromEntries(EVALUATION_RUBRIC.map(item => [item.key, item.weight])),
+        fully_scored_questions: complete.length,
+        mean_weighted_score: complete.length ? Number((complete.reduce((sum, item) => sum + item.score, 0) / complete.length).toFixed(2)) : null,
+      };
+      const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), ...state.benchmark, rubric: summary, manual_scores: state.scores }, null, 2)], { type: 'application/json' });
       const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'papertrail-evaluation-results.json'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 900);
     }
   });

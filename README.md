@@ -45,7 +45,7 @@ Then open <http://127.0.0.1:8000>. The first document indexing request downloads
 
 ## Evaluation CSV
 
-Import a CSV with a `question` column. Optional columns are `category` and `expected_answer`. The app can generate a 30-question starter set (10 facts, 10 comparisons, 10 new-literature questions) using the titles in the current corpus. Fill `expected_answer` values before running when you want to hand-score answers. The UI exports the run responses and lets you mark whether each answer meets your criteria; it does not claim automatic correctness scoring.
+Import a CSV with a `question` column. Optional columns are `category` and `expected_answer`. The app can generate a 30-question starter set (10 facts, 10 comparisons, 10 new-literature questions) using the titles in the current corpus. Fill `expected_answer` values before running when you want to hand-score answers. The evaluation view accepts 0–10 ratings for the six weighted criteria shown in the rubric, reports the weighted average after all criteria are rated, and exports the ratings with the run data. Ratings remain human-entered; PaperTrail does not claim automatic correctness scoring.
 
 See [the retrieval algorithm selection](evaluations/retrieval-algorithm-selection.md) for the measured RRF vs. reranking comparison and evaluation limits.
 
