@@ -17,6 +17,15 @@ from ..config import settings
 from ..db import list_papers, save_run
 from .papers import read_section, search_index
 
+WINNER_RUBRIC = {
+    "question_fit": 30,
+    "method_rigor": 25,
+    "evidence_strength": 25,
+    "transparency_and_limitations": 20,
+}
+
+WINNER_SCORECARD_INSTRUCTION = f'''For this two-paper comparison, include a scorecard using this fixed rubric: {json.dumps(WINNER_RUBRIC)}. Score each paper from 0 to 10 on each dimension using only cited evidence. Add citations as source numbers (for example [1]) for each dimension. If a dimension lacks direct evidence, use null and an empty citations list. Do not infer missing evidence. Do not name a winner in prose; the application computes weighted totals. After the answer and references, append one line beginning exactly `PAPER_SCORECARD_JSON:` followed by JSON shaped like {{"papers":[{{"paper_id":"...","scores":{{"question_fit":{{"score":8,"citations":[1]}},"method_rigor":{{"score":7,"citations":[1]}},"evidence_strength":{{"score":8,"citations":[1]}},"transparency_and_limitations":{{"score":6,"citations":[1]}}}}}}]}}. Include every requested paper_id exactly once. The application withholds a winner when evidence is incomplete.'''
+
 
 class ResearchState(TypedDict, total=False):
     run_id: str
@@ -33,6 +42,7 @@ class ResearchState(TypedDict, total=False):
     tool_calls: int
     rewritten: bool
     answer: str
+    winner_scorecard: dict[str, Any] | None
     synthesis_provider: str
     prompt_tokens: int
     output_tokens: int
@@ -76,7 +86,8 @@ def _lyzr_synthesize(question: str, evidence: str, requirements: list[dict[str, 
             "For each evidence requirement, state what the source supports. If a requirement has no matching passage, "
             "say that the evidence is missing and never infer the missing paper's position. Include a compact references list.\n\n"
             f"Question: {question}\nEvidence requirements: {json.dumps(requirements, ensure_ascii=False)}\n"
-            f"Retrieved passages:\n{evidence[:16000]}"
+            f"Retrieved passages:\n{evidence[:16000]}\n\n"
+            f"{WINNER_SCORECARD_INSTRUCTION if len(requirements) >= 2 else ''}"
         ),
         "system_prompt_variables": {},
         "filter_variables": {},
@@ -196,6 +207,87 @@ def _missing_requirement(state: ResearchState) -> dict[str, str] | None:
                  if item["paper_id"] not in covered and item["paper_id"] not in attempted), None)
 
 
+def _parse_winner_scorecard(
+    raw_answer: str,
+    requirements: list[dict[str, str]],
+    sources: list[dict[str, Any]],
+) -> tuple[str, dict[str, Any] | None]:
+    """Validate cited per-paper rubric scores and calculate the weighted winner."""
+    marker = "PAPER_SCORECARD_JSON:"
+    marker_at = raw_answer.rfind(marker)
+    if marker_at < 0 or len(requirements) < 2:
+        return raw_answer.strip(), None
+    answer = raw_answer[:marker_at].strip()
+    payload_text = raw_answer[marker_at + len(marker):].strip()
+    if payload_text.startswith("```json"):
+        payload_text = payload_text[7:].strip()
+    if payload_text.endswith("```"):
+        payload_text = payload_text[:-3].strip()
+    try:
+        payload = json.loads(payload_text)
+    except (TypeError, ValueError):
+        return answer, None
+
+    rows = payload.get("papers") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        return answer, None
+    requested = {item["paper_id"]: item["title"] for item in requirements}
+    by_id = {item.get("paper_id"): item for item in rows if isinstance(item, dict)}
+    if set(by_id) != set(requested):
+        return answer, None
+
+    results = []
+    for paper_id, title in requested.items():
+        proposed = by_id[paper_id].get("scores", {})
+        scores: dict[str, dict[str, Any]] = {}
+        weighted_sum = 0.0
+        weight_used = 0
+        for dimension, weight in WINNER_RUBRIC.items():
+            item = proposed.get(dimension, {}) if isinstance(proposed, dict) else {}
+            score = item.get("score") if isinstance(item, dict) else None
+            citations = item.get("citations", []) if isinstance(item, dict) else []
+            valid_citations = sorted({
+                citation for citation in citations
+                if isinstance(citation, int) and not isinstance(citation, bool)
+                and 1 <= citation <= len(sources)
+                and sources[citation - 1].get("paper_id") == paper_id
+            }) if isinstance(citations, list) else []
+            valid_score = isinstance(score, (int, float)) and not isinstance(score, bool) and 0 <= score <= 10
+            if valid_score and valid_citations:
+                value = round(float(score), 1)
+                scores[dimension] = {"score": value, "citations": valid_citations}
+                weighted_sum += value * weight
+                weight_used += weight
+            else:
+                scores[dimension] = {"score": None, "citations": []}
+        results.append({
+            "paper_id": paper_id,
+            "title": title,
+            "scores": scores,
+            "weighted_score": round(weighted_sum / weight_used, 2) if weight_used else None,
+            "weight_covered": weight_used,
+        })
+
+    eligible = all(row["weighted_score"] is not None and row["weight_covered"] >= 75 for row in results)
+    winner_id = None
+    status = "insufficient_evidence"
+    if eligible:
+        ranked = sorted(results, key=lambda row: row["weighted_score"], reverse=True)
+        if ranked[0]["weighted_score"] - ranked[1]["weighted_score"] >= 0.5:
+            winner_id = ranked[0]["paper_id"]
+            status = "winner_selected"
+        else:
+            status = "no_clear_winner"
+    return answer, {
+        "weights": WINNER_RUBRIC,
+        "papers": results,
+        "winner_paper_id": winner_id,
+        "winner_title": requested.get(winner_id) if winner_id else None,
+        "status": status,
+        "minimum_weight_coverage": 75,
+    }
+
+
 def _plan(state: ResearchState) -> dict[str, Any]:
     route = choose_route(state["question"], state.get("trace", []))
     comparison = re.search(r"\b(compare|comparison|versus|vs\.?|differ|both|these papers)\b", state["question"], re.I)
@@ -290,11 +382,13 @@ def _synthesize(state: ResearchState) -> dict[str, Any]:
     requirements = state.get("evidence_requirements", [])
     coverage = _coverage(requirements, sources)
     gaps = [item for item in coverage if not item["covered"]]
+    scoring_instruction = WINNER_SCORECARD_INSTRUCTION if len(requirements) >= 2 else ""
     prompt = f'''Answer using only the evidence below. Cite each factual claim inline with the matching source [n]. For comparisons, address each evidence requirement separately and clearly state when a paper is missing evidence; never infer its side from the other paper. Include a compact References list with title, section, page, chunk_id, and source URL. Never invent findings.
 Question: {state['question']}
 Evidence requirements: {json.dumps(requirements, ensure_ascii=False)}
 Evidence:
-{evidence[:16000]}'''
+{evidence[:16000]}
+{scoring_instruction}'''
     prompt_tokens = output_tokens = 0
     provider = "evidence_only"
     synthesis_started = time.perf_counter()
@@ -324,6 +418,7 @@ Evidence:
             answer = f"Gemini could not complete synthesis ({type(exc).__name__}). The retrieved source evidence is listed below."
     else:
         answer = "Gemini is not configured. Add GOOGLE_API_KEY to the backend `.env` file to synthesize a cited answer. Retrieved evidence is available below."
+    answer, winner_scorecard = _parse_winner_scorecard(answer, requirements, sources)
     trace = list(state.get("trace", []))
     trace.append({"step": len(trace) + 1, "kind": "model", "tool": f"{provider}_synthesis", "query": state["question"],
                   "reason": "Synthesize against the retrieved evidence and explicit evidence requirements.",
@@ -332,6 +427,7 @@ Evidence:
                   "prompt_tokens": prompt_tokens, "output_tokens": output_tokens})
     return {"answer": answer, "trace": trace, "synthesis_provider": provider,
             "evidence_coverage": coverage, "evidence_gaps": gaps,
+            "winner_scorecard": winner_scorecard,
             "prompt_tokens": state.get("prompt_tokens", 0) + prompt_tokens,
             "output_tokens": state.get("output_tokens", 0) + output_tokens}
 

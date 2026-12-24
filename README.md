@@ -11,6 +11,7 @@
 - Allows one query rewrite after weak local retrieval and caps tool calls at five.
 - Produces evidence-linked answers with page/section citations and visible vector, lexical, and fused retrieval signals when Gemini is configured.
 - Builds per-paper evidence requirements for comparisons, searches again inside a paper when its evidence is missing, and reports any gap instead of asking the model to fill it.
+- Scores two-paper comparisons with a fixed 30/25/25/20 winner rubric (question fit, method rigor, evidence strength, and transparency/limitations). It validates each score against citations from that paper, computes weighted totals in Python, and withholds a winner when either paper has under 75% of rubric weight supported or the score gap is under 0.5.
 - Retains each passage's paper ID, chunk ID, section, page or slide, and local source URL; PDF citations open at the cited page and other source files can be downloaded from their citations.
 - Records each run's retrieval route, sources, latency, and reported model token counts.
 - Compares a one-pass retrieval baseline with the agent on an imported CSV question set (up to 30 questions).

@@ -25,3 +25,18 @@ uv run python evaluation/run_eval.py --ablation-only
 ```
 
 To compare PaperTrail on a labeled question CSV, import it in the app's evaluation view and score each run against the rubric. The current PaperTrail corpus does not include a machine-labeled set for all six rubric criteria, so exact rubric percentages require those labels.
+
+## Explicit paper winner rubric
+
+For two-paper comparisons, the synthesis model scores each paper against the same fixed dimensions, with a citation from that paper for every numeric score:
+
+| Winner dimension | Weight |
+| --- | ---: |
+| Fit to the question | 30% |
+| Method rigor | 25% |
+| Evidence strength | 25% |
+| Transparency and limitations | 20% |
+
+PaperTrail computes each weighted total from validated scores. A citation only counts when its source belongs to that paper. It selects a winner only when each paper has at least 75% of rubric weight supported and the leading score is at least 0.5 points higher. Otherwise it reports insufficient evidence or no clear winner.
+
+The answer-quality rubric in the supplied screenshots is separate from the paper-selection rubric. Its weights are 25/20/15/15/15/10. The supplied example scores 9, 8.5, 9, 8, 7.5, and 6 produce `(9×0.25)+(8.5×0.20)+(9×0.15)+(8×0.15)+(7.5×0.15)+(6×0.10)=8.225`, displayed as **8.2/10**.

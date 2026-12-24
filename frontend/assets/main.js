@@ -100,6 +100,29 @@ function renderTrace(trace = []) {
   }).join('') || '<p class="evidence-text">No route steps were recorded.</p>';
 }
 
+function renderWinnerScorecard(scorecard) {
+  if (!scorecard) return '';
+  const dimensions = [
+    ['question_fit', 'Question fit'],
+    ['method_rigor', 'Method rigor'],
+    ['evidence_strength', 'Evidence strength'],
+    ['transparency_and_limitations', 'Transparency / limits'],
+  ];
+  const status = scorecard.status === 'winner_selected'
+    ? `Recommended: ${escapeHTML(scorecard.winner_title)}`
+    : scorecard.status === 'no_clear_winner' ? 'No clear winner from this evidence' : 'Insufficient cited evidence to choose';
+  const headers = dimensions.map(([key, label]) => `<th>${label}<small>${Number(scorecard.weights?.[key] || 0)}% weight</small></th>`).join('');
+  const rows = (scorecard.papers || []).map(paper => {
+    const cells = dimensions.map(([key]) => {
+      const item = paper.scores?.[key] || {};
+      const citations = (item.citations || []).map(index => `<a href="#evidence-${Number(index)}">[${Number(index)}]</a>`).join(' ');
+      return `<td>${item.score == null ? 'Not supported' : `${Number(item.score).toFixed(1)} / 10`}<small>${citations}</small></td>`;
+    }).join('');
+    return `<tr><th scope="row">${escapeHTML(paper.title)}<small>${Number(paper.weight_covered || 0)}% rubric evidence</small></th>${cells}<td><b>${paper.weighted_score == null ? '—' : `${Number(paper.weighted_score).toFixed(2)} / 10`}</b></td></tr>`;
+  }).join('');
+  return `<section class="winner-panel"><div class="coverage-head"><b>Weighted paper selection</b><span>${status}</span></div><p>Question fit 30% · method rigor 25% · evidence strength 25% · transparency and limitations 20%. A winner requires at least 75% of rubric weight supported for both papers and a 0.5-point lead.</p><div class="winner-table-wrap"><table class="winner-table"><thead><tr><th>Paper</th>${headers}<th>Weighted score</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+
 function renderAnswer(result) {
   const answer = $('#answer-area');
   state.currentResult = result;
@@ -109,9 +132,10 @@ function renderAnswer(result) {
     return `<div class="coverage-item ${item.covered ? 'covered' : 'gap'}"><span>${item.covered ? '✓' : '!'}</span><div><b>${escapeHTML(item.title)}</b><small>${escapeHTML(item.section)} evidence · ${item.covered ? `${item.chunk_ids.length} passage${item.chunk_ids.length === 1 ? '' : 's'}` : 'not found'}</small></div>${jump}</div>`;
   }).join('');
   const coveragePanel = coverage ? `<section class="coverage-panel"><div class="coverage-head"><b>Evidence coverage</b><span>${(result.evidence_gaps || []).length ? `${result.evidence_gaps.length} GAP${result.evidence_gaps.length === 1 ? '' : 'S'}` : 'ALL REQUIREMENTS FOUND'}</span></div>${coverage}</section>` : '';
+  const winnerPanel = renderWinnerScorecard(result.winner_scorecard);
   const provider = ({ lyzr: 'Gemini route → Lyzr synthesis', gemini: 'Gemini route + synthesis', gemini_fallback: 'Lyzr unavailable · Gemini fallback', evidence_only: 'Evidence only · model unavailable' })[result.synthesis_provider] || 'Grounded synthesis';
   const saved = state.notebook.some(item => item.question === state.currentQuestion && item.answer === result.answer);
-  answer.innerHTML = `<section class="result-block"><div class="result-header"><h3>Grounded answer</h3><div class="answer-actions"><span class="result-meta">${escapeHTML(provider)} · ${Number(result.tool_calls || 0)} retrieval calls · ${(Number(result.latency_ms || 0) / 1000).toFixed(1)} sec</span><button class="button button-outline" id="save-answer" type="button" ${saved ? 'disabled' : ''}>${saved ? 'Saved to notebook' : 'Save answer'}</button><button class="button button-outline" id="download-answer" type="button">Export Markdown</button></div></div>${coveragePanel}<div class="answer-copy">${escapeHTML(result.answer || 'No answer text returned.')}</div><div class="result-grid"><section class="evidence-stack"><div class="stack-title"><span>Source passages</span><span>${(result.sources || []).length} SOURCES</span></div>${renderEvidence(result.sources || [])}</section><section class="trace-stack"><div class="stack-title"><span>Agent trace</span><span>MAX 5 CALLS</span></div>${renderTrace(result.trace || [])}</section></div></section>`;
+  answer.innerHTML = `<section class="result-block"><div class="result-header"><h3>Grounded answer</h3><div class="answer-actions"><span class="result-meta">${escapeHTML(provider)} · ${Number(result.tool_calls || 0)} retrieval calls · ${(Number(result.latency_ms || 0) / 1000).toFixed(1)} sec</span><button class="button button-outline" id="save-answer" type="button" ${saved ? 'disabled' : ''}>${saved ? 'Saved to notebook' : 'Save answer'}</button><button class="button button-outline" id="download-answer" type="button">Export Markdown</button></div></div>${coveragePanel}${winnerPanel}<div class="answer-copy">${escapeHTML(result.answer || 'No answer text returned.')}</div><div class="result-grid"><section class="evidence-stack"><div class="stack-title"><span>Source passages</span><span>${(result.sources || []).length} SOURCES</span></div>${renderEvidence(result.sources || [])}</section><section class="trace-stack"><div class="stack-title"><span>Agent trace</span><span>MAX 5 CALLS</span></div>${renderTrace(result.trace || [])}</section></div></section>`;
   $('#save-answer')?.addEventListener('click', saveCurrentAnswer);
   $('#download-answer')?.addEventListener('click', () => downloadMarkdown(`${state.currentQuestion}\n\n${result.answer}${sourceMarkdown(result.sources || [])}`, 'papertrail-research-answer.md'));
   answer.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });

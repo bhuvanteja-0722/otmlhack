@@ -125,6 +125,7 @@ def save_run(run: dict[str, Any]) -> None:
         "answer": run.get("answer", ""),
         "trace_json": json.dumps(run.get("trace", []), ensure_ascii=False),
         "sources_json": json.dumps(run.get("sources", []), ensure_ascii=False),
+        "winner_scorecard": run.get("winner_scorecard"),
         "latency_ms": int(run.get("latency_ms", 0)),
         "tool_calls": int(run.get("tool_calls", 0)),
         "prompt_tokens": int(run.get("prompt_tokens", 0)),
